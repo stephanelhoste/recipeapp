@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RecipeVault</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍴</text></svg>">
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- ── Topbar ─────────────────────────────────────────────────────────────── -->
+  <header class="topbar">
+    <div class="topbar-logo">
+      <div class="logo-icon">🍴</div>
+      RecipeVault
+    </div>
+    <div class="topbar-sep"></div>
+    <span class="topbar-count" id="recipeCount"></span>
+  </header>
+
+  <!-- ── Main layout ────────────────────────────────────────────────────────── -->
+  <div class="main-layout">
+
+    <!-- Filter Sidebar -->
+    <aside class="filter-sidebar">
+      <div class="filter-sidebar-title">Filters</div>
+      <div id="tagFilterList"></div>
+    </aside>
+
+    <!-- Content -->
+    <main>
+      <div class="toolbar">
+        <button class="btn-new" onclick="openCreateModal()">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+            <path d="M10.75 4.75a.75.75 0 0 0-1.5 0v4.5h-4.5a.75.75 0 0 0 0 1.5h4.5v4.5a.75.75 0 0 0 1.5 0v-4.5h4.5a.75.75 0 0 0 0-1.5h-4.5v-4.5Z"/>
+          </svg>
+          New Recipe
+        </button>
+        <div class="toolbar-sep"></div>
+        <div class="search-wrap">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+            <path fill-rule="evenodd" d="M9 3.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11ZM2 9a7 7 0 1 1 12.452 4.391l3.328 3.329a.75.75 0 1 1-1.06 1.06l-3.329-3.328A7 7 0 0 1 2 9Z" clip-rule="evenodd"/>
+          </svg>
+          <input type="search" id="searchInput" placeholder="Search title, ingredients…" autocomplete="off">
+        </div>
+      </div>
+
+      <div class="grid-wrap">
+        <table class="grid-table">
+          <thead>
+            <tr>
+              <th data-col="title">Name <span class="sort-icon">↕</span></th>
+              <th data-col="category">Category <span class="sort-icon">↕</span></th>
+              <th data-col="cuisine" class="hide-mobile">Cuisine <span class="sort-icon">↕</span></th>
+              <th class="hide-mobile">Tags</th>
+              <th data-col="servings" class="hide-mobile">Serves <span class="sort-icon">↕</span></th>
+              <th data-col="prep_time" class="hide-mobile">Prep <span class="sort-icon">↕</span></th>
+              <th data-col="cook_time" class="hide-mobile">Cook <span class="sort-icon">↕</span></th>
+              <th style="width:80px"></th>
+            </tr>
+          </thead>
+          <tbody id="recipeBody"></tbody>
+        </table>
+        <div id="emptyState" class="empty-state" style="display:none">
+          <div class="empty-icon">🍽️</div>
+          <h3>No recipes found</h3>
+          <p>Try adjusting your search or filters, or add your first recipe.</p>
+          <button class="btn btn-primary" onclick="openCreateModal()" style="margin-top:8px">+ New Recipe</button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+</div><!-- /#app -->
+
+
+<!-- ══ Full-Screen Recipe View ══════════════════════════════════════════════════ -->
+<div id="recipeView" class="recipe-view">
+
+  <!-- Fixed top bar -->
+  <div class="rv-topbar">
+    <button class="rv-back-btn" id="rvCloseBtn">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+        <path fill-rule="evenodd" d="M17 10a.75.75 0 0 1-.75.75H5.612l4.158 3.96a.75.75 0 1 1-1.04 1.08l-5.5-5.25a.75.75 0 0 1 0-1.08l5.5-5.25a.75.75 0 1 1 1.04 1.08L5.612 9.25H16.25A.75.75 0 0 1 17 10Z" clip-rule="evenodd"/>
+      </svg>
+      Back
+    </button>
+
+    <div class="rv-controls">
+      <div class="portion-control">
+        <label>Serves</label>
+        <button class="portion-btn" id="rvPortionMinus">−</button>
+        <span class="portion-val" id="rvPortionVal">4</span>
+        <button class="portion-btn" id="rvPortionPlus">+</button>
+      </div>
+      <div class="unit-toggle" role="group">
+        <button data-unit="us" class="active">US</button>
+        <button data-unit="metric">Metric</button>
+      </div>
+    </div>
+
+    <div class="rv-actions">
+      <button class="btn-edit-recipe" id="rvDownloadBtn" title="Save as .txt" onclick="exportRecipeTxt()">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+          <path d="M10.75 2.75a.75.75 0 0 0-1.5 0v8.614L7.29 9.22a.75.75 0 0 0-1.08 1.04l3.25 3.5a.75.75 0 0 0 1.08 0l3.25-3.5a.75.75 0 1 0-1.08-1.04l-1.96 2.144V2.75Z"/>
+          <path d="M3.5 12.75a.75.75 0 0 0-1.5 0v2.5A2.75 2.75 0 0 0 4.75 18h10.5A2.75 2.75 0 0 0 18 15.25v-2.5a.75.75 0 0 0-1.5 0v2.5c0 .69-.56 1.25-1.25 1.25H4.75c-.69 0-1.25-.56-1.25-1.25v-2.5Z"/>
+        </svg>
+        Save .txt
+      </button>
+      <button class="btn-edit-recipe" id="rvEditBtn">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+          <path d="m5.433 13.917 1.262-3.155A4 4 0 0 1 7.58 9.42l6.92-6.918a2.121 2.121 0 0 1 3 3l-6.92 6.918c-.383.383-.84.685-1.343.886l-3.154 1.262a.5.5 0 0 1-.65-.65Z"/>
+          <path d="M3.5 5.75c0-.69.56-1.25 1.25-1.25H10A.75.75 0 0 0 10 3H4.75A2.75 2.75 0 0 0 2 5.75v9.5A2.75 2.75 0 0 0 4.75 18h9.5A2.75 2.75 0 0 0 17 15.25V10a.75.75 0 0 0-1.5 0v5.25c0 .69-.56 1.25-1.25 1.25h-9.5c-.69 0-1.25-.56-1.25-1.25v-9.5Z"/>
+        </svg>
+        Edit
+      </button>
+      <button class="btn-icon danger" id="rvDeleteBtn" title="Delete recipe">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+          <path fill-rule="evenodd" d="M8.75 1A2.75 2.75 0 0 0 6 3.75v.443c-.795.077-1.584.176-2.365.298a.75.75 0 1 0 .23 1.482l.149-.022.841 10.518A2.75 2.75 0 0 0 7.596 19h4.807a2.75 2.75 0 0 0 2.742-2.53l.841-10.52.149.023a.75.75 0 0 0 .23-1.482A41.03 41.03 0 0 0 14 4.193V3.75A2.75 2.75 0 0 0 11.25 1h-2.5ZM10 4c.84 0 1.673.025 2.5.075V3.75c0-.69-.56-1.25-1.25-1.25h-2.5c-.69 0-1.25.56-1.25 1.25v.325C8.327 4.025 9.16 4 10 4ZM8.58 7.72a.75.75 0 0 0-1.5.06l.3 7.5a.75.75 0 1 0 1.5-.06l-.3-7.5Zm4.34.06a.75.75 0 1 0-1.5-.06l-.3 7.5a.75.75 0 1 0 1.5.06l.3-7.5Z" clip-rule="evenodd"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Scrollable content -->
+  <div class="rv-content">
+    <div class="rv-header">
+      <h1 id="rvTitle" class="rv-title"></h1>
+      <div id="rvMeta" class="rv-meta"></div>
+      <p id="rvDesc" class="rv-desc"></p>
+    </div>
+
+    <div class="rv-body">
+      <!-- Ingredients column -->
+      <div class="rv-col">
+        <div class="rv-col-title">Ingredients</div>
+        <table class="ing-table">
+          <thead><tr><th>Qty</th><th>Unit</th><th>Ingredient</th></tr></thead>
+          <tbody id="rvIngTableBody"></tbody>
+        </table>
+      </div>
+
+      <!-- Instructions column -->
+      <div class="rv-col">
+        <div class="rv-col-title">Instructions</div>
+        <div class="steps-list" id="rvStepsList"></div>
+      </div>
+    </div>
+
+    <!-- Notes section -->
+    <div id="rvNotesSection" class="rv-notes-section">
+      <div class="rv-col-title" style="margin-bottom:12px">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:15px;height:15px;vertical-align:-2px;margin-right:4px">
+          <path fill-rule="evenodd" d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-7-4a1 1 0 1 1-2 0 1 1 0 0 1 2 0ZM9 9a.75.75 0 0 0 0 1.5h.253a.25.25 0 0 1 .244.304l-.459 2.066A1.75 1.75 0 0 0 10.747 15H11a.75.75 0 0 0 0-1.5h-.253a.25.25 0 0 1-.244-.304l.459-2.066A1.75 1.75 0 0 0 9.253 9H9Z" clip-rule="evenodd"/>
+        </svg>
+        Notes
+      </div>
+      <div id="rvNotes" class="rv-notes-text"></div>
+    </div>
+  </div>
+
+</div><!-- /#recipeView -->
+
+
+<!-- ══ Create / Edit Modal ═══════════════════════════════════════════════════════ -->
+<div id="formOverlay" class="modal-overlay" role="dialog" aria-modal="true">
+  <div class="modal modal-wide">
+
+    <div class="modal-header">
+      <div class="modal-title" id="modalTitle">New Recipe</div>
+      <button class="modal-close" onclick="closeModal()">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"/></svg>
+      </button>
+    </div>
+
+    <!-- Tabs -->
+    <div class="form-tabs">
+      <button id="tabManual" class="form-tab active" onclick="setFormMode('manual')">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:14px;height:14px">
+          <path d="M2.695 14.763l-1.262 3.154a.5.5 0 0 0 .65.65l3.155-1.262a4 4 0 0 0 1.343-.885L17.5 5.5a2.121 2.121 0 0 0-3-3L3.58 13.42a4 4 0 0 0-.885 1.343Z"/>
+        </svg>
+        Enter manually
+      </button>
+      <button id="tabUpload" class="form-tab" onclick="setFormMode('upload'); initUploadTab()">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:14px;height:14px">
+          <path d="M9.25 13.25a.75.75 0 0 0 1.5 0V4.636l2.955 3.129a.75.75 0 0 0 1.09-1.03l-4.25-4.5a.75.75 0 0 0-1.09 0l-4.25 4.5a.75.75 0 1 0 1.09 1.03L9.25 4.636v8.614Z"/>
+          <path d="M3.5 12.75a.75.75 0 0 0-1.5 0v2.5A2.75 2.75 0 0 0 4.75 18h10.5A2.75 2.75 0 0 0 18 15.25v-2.5a.75.75 0 0 0-1.5 0v2.5c0 .69-.56 1.25-1.25 1.25H4.75c-.69 0-1.25-.56-1.25-1.25v-2.5Z"/>
+        </svg>
+        Upload .txt file
+      </button>
+    </div>
+
+    <!-- Manual entry section -->
+    <div id="manualSection" class="modal-body">
+
+      <div>
+        <div class="section-label">Basic Info</div>
+        <div class="form-row">
+          <div class="form-group full">
+            <label class="form-label" for="fTitle">Recipe Title <span class="req">*</span></label>
+            <input type="text" id="fTitle" class="form-input" placeholder="e.g. Classic Buttermilk Pancakes">
+          </div>
+          <div class="form-group full">
+            <label class="form-label" for="fDesc">Description</label>
+            <textarea id="fDesc" class="form-textarea" placeholder="A short intro to the dish…"></textarea>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="fCategory">Category</label>
+            <input type="text" id="fCategory" class="form-input" placeholder="e.g. Breakfast, Dessert…" list="categoryList">
+            <datalist id="categoryList">
+              <option value="Breakfast"><option value="Lunch"><option value="Dinner">
+              <option value="Dessert"><option value="Snack"><option value="Vegan">
+              <option value="Vegetarian"><option value="Soup"><option value="Salad"><option value="Appetizer">
+            </datalist>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="fCuisine">Cuisine <span style="color:var(--text-3);font-weight:400">(optional)</span></label>
+            <input type="text" id="fCuisine" class="form-input" placeholder="e.g. Italian, Thai, French…" list="cuisineList">
+            <datalist id="cuisineList">
+              <option value="American"><option value="Chinese"><option value="French"><option value="Greek">
+              <option value="Indian"><option value="Italian"><option value="Japanese"><option value="Korean">
+              <option value="Lebanese"><option value="Mexican"><option value="Moroccan"><option value="Spanish">
+              <option value="Thai"><option value="Turkish"><option value="Vietnamese">
+            </datalist>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="fServings">Servings</label>
+            <input type="number" id="fServings" class="form-input" value="4" min="0.5" step="0.5">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="fPrepTime">Prep Time (min)</label>
+            <input type="number" id="fPrepTime" class="form-input" placeholder="e.g. 15" min="0">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="fCookTime">Cook Time (min)</label>
+            <input type="number" id="fCookTime" class="form-input" placeholder="e.g. 30" min="0">
+          </div>
+          <div class="form-group full">
+            <label class="form-label">Tags</label>
+            <div class="tags-input-wrap" onclick="document.getElementById('fTagsInput').focus()">
+              <div id="fTagsChips"></div>
+              <input type="text" id="fTagsInput" placeholder="Type a tag and press Enter…" onkeydown="onTagInputKeydown(event)">
+            </div>
+            <span style="font-size:11.5px;color:var(--text-3);margin-top:2px">Press Enter or comma to add a tag</span>
+          </div>
+          <div class="form-group full">
+            <label class="form-label" for="fImageUrl">Image URL <span style="color:var(--text-3);font-weight:400">(optional)</span></label>
+            <input type="url" id="fImageUrl" class="form-input" placeholder="https://example.com/image.jpg">
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-label">Ingredients</div>
+        <div id="ingBuilder" class="ing-builder"></div>
+        <button class="btn-add-section" onclick="addIngSection()">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M10.75 4.75a.75.75 0 0 0-1.5 0v4.5h-4.5a.75.75 0 0 0 0 1.5h4.5v4.5a.75.75 0 0 0 1.5 0v-4.5h4.5a.75.75 0 0 0 0-1.5h-4.5v-4.5Z"/></svg>
+          Add ingredient section
+        </button>
+      </div>
+
+      <div>
+        <div class="section-label">Instructions</div>
+        <div id="stepsBuilder" class="steps-builder"></div>
+        <button class="btn-add-section" onclick="addStepSection()">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M10.75 4.75a.75.75 0 0 0-1.5 0v4.5h-4.5a.75.75 0 0 0 0 1.5h4.5v4.5a.75.75 0 0 0 1.5 0v-4.5h4.5a.75.75 0 0 0 0-1.5h-4.5v-4.5Z"/></svg>
+          Add instruction section
+        </button>
+      </div>
+
+      <div>
+        <div class="section-label">Notes</div>
+        <textarea id="fNotes" class="form-textarea" rows="3" placeholder="Tips, variations, storage instructions, substitutions…"></textarea>
+      </div>
+
+    </div><!-- /#manualSection -->
+
+    <!-- Upload section -->
+    <div id="uploadSection" class="modal-body" style="display:none;position:relative;overflow:hidden;padding:0">
+      <div class="upload-modal-body">
+
+        <!-- Left: drop zone + pending list -->
+        <div class="upload-left">
+          <div id="uploadDropZone" class="drop-zone">
+            <div class="dz-icon">📄</div>
+            <p>Drag & drop a <strong>.txt</strong> recipe file here</p>
+            <small>It will be queued for review before saving</small>
+            <label>
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:14px;height:14px">
+                <path d="M9.25 13.25a.75.75 0 0 0 1.5 0V4.636l2.955 3.129a.75.75 0 0 0 1.09-1.03l-4.25-4.5a.75.75 0 0 0-1.09 0l-4.25 4.5a.75.75 0 1 0 1.09 1.03L9.25 4.636v8.614Z"/>
+                <path d="M3.5 12.75a.75.75 0 0 0-1.5 0v2.5A2.75 2.75 0 0 0 4.75 18h10.5A2.75 2.75 0 0 0 18 15.25v-2.5a.75.75 0 0 0-1.5 0v2.5c0 .69-.56 1.25-1.25 1.25H4.75c-.69 0-1.25-.56-1.25-1.25v-2.5Z"/>
+              </svg>
+              Choose file
+              <input type="file" id="modalFileInput" accept=".txt" onchange="handleModalFileUpload(this)">
+            </label>
+          </div>
+          <div>
+            <div class="section-label" style="margin-top:4px">Pending Review</div>
+            <div id="uploadPendingList"></div>
+          </div>
+        </div>
+
+        <!-- Right: instructions -->
+        <div class="upload-right">
+          <div class="drawer-section-title">How it works</div>
+          <div class="steps-list" style="margin-top:12px">
+            <div class="step-item"><div class="step-num">1</div><div class="step-text">Upload a <strong>.txt</strong> file — any format works.</div></div>
+            <div class="step-item"><div class="step-num">2</div><div class="step-text">Click <strong>Review</strong>. RecipeVault pre-fills the form from your text automatically.</div></div>
+            <div class="step-item"><div class="step-num">3</div><div class="step-text">Adjust any fields, then click <strong>Save Recipe</strong>.</div></div>
+          </div>
+          <div style="margin-top:20px">
+            <div class="drawer-section-title">Ideal file format</div>
+            <pre class="format-hint">Recipe Title
+
+Short description.
+
+Ingredients:
+2 cups flour
+1 tsp salt
+
+Instructions:
+1. Step one.
+2. Step two.</pre>
+          </div>
+        </div>
+      </div>
+
+      <!-- Review slide-in panel (inside upload section) -->
+      <div id="uploadReviewPanel" class="upload-review-panel">
+        <div class="review-header">
+          <button class="modal-close" onclick="closeUploadReview()" style="margin-right:6px">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M17 10a.75.75 0 0 1-.75.75H5.612l4.158 3.96a.75.75 0 1 1-1.04 1.08l-5.5-5.25a.75.75 0 0 1 0-1.08l5.5-5.25a.75.75 0 1 1 1.04 1.08L5.612 9.25H16.25A.75.75 0 0 1 17 10Z" clip-rule="evenodd"/></svg>
+          </button>
+          <h3 id="uploadReviewFilename" style="font-size:14px;font-weight:600;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></h3>
+        </div>
+        <div class="review-body">
+          <div class="review-raw">
+            <div class="review-raw-label">File Content</div>
+            <pre id="uploadReviewRaw"></pre>
+          </div>
+          <div class="review-form">
+            <div class="form-group"><label class="form-label">Title <span class="req">*</span></label><input type="text" id="urTitle" class="form-input" placeholder="Recipe title"></div>
+            <div class="form-group"><label class="form-label">Description</label><textarea id="urDesc" class="form-textarea" rows="2" placeholder="Short description…"></textarea></div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Category</label>
+                <input type="text" id="urCategory" class="form-input" placeholder="e.g. Dinner" list="categoryList">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Cuisine</label>
+                <input type="text" id="urCuisine" class="form-input" placeholder="e.g. Italian" list="cuisineList">
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group"><label class="form-label">Servings</label><input type="number" id="urServings" class="form-input" value="4" min="1"></div>
+              <div class="form-group"><label class="form-label">Tags <span style="color:var(--text-3);font-weight:400">(comma-sep.)</span></label><input type="text" id="urTags" class="form-input" placeholder="Quick, Vegan…"></div>
+            </div>
+            <div class="form-group"><label class="form-label">Ingredients <span style="color:var(--text-3);font-weight:400">(one per line)</span></label><textarea id="urIngredients" class="form-textarea" rows="5" placeholder="2 cups flour&#10;1 tsp salt"></textarea></div>
+            <div class="form-group"><label class="form-label">Instructions <span style="color:var(--text-3);font-weight:400">(one per line)</span></label><textarea id="urSteps" class="form-textarea" rows="5" placeholder="Mix ingredients.&#10;Pour and bake."></textarea></div>
+          </div>
+        </div>
+        <div class="review-footer">
+          <button class="btn btn-secondary" onclick="closeUploadReview()">Back</button>
+          <button class="btn btn-primary" onclick="saveFromUploadReview()">Save Recipe</button>
+        </div>
+      </div>
+
+    </div><!-- /#uploadSection -->
+
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" id="saveBtn" onclick="saveRecipe()">Save Recipe</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- ══ Confirm Delete ════════════════════════════════════════════════════════════ -->
+<div id="confirmOverlay" class="modal-overlay" role="dialog" aria-modal="true">
+  <div class="modal" style="max-width:400px">
+    <div class="modal-header">
+      <div class="modal-title">Delete Recipe?</div>
+      <button class="modal-close" onclick="closeConfirm()">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"/></svg>
+      </button>
+    </div>
+    <div class="confirm-body">
+      <p>Are you sure you want to delete <strong id="deleteRecipeName"></strong>? This action cannot be undone.</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeConfirm()">Cancel</button>
+      <button class="btn btn-danger" onclick="executeDelete()">Delete Recipe</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast-container" aria-live="polite"></div>
+<script src="/static/js/app.js"></script>
+</body>
+</html>

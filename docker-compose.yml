@@ -1,0 +1,16 @@
+services:
+  recipevault:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "9005:5000"
+    volumes:
+      - /volume1/homes/stephane.lhoste/Docker_files/recipes:/data
+    environment:
+      - DATABASE_PATH=/data/recipes.db
+      - UPLOAD_FOLDER=/data/uploads
+    restart: unless-stopped
+
+volumes:
+  recipevault_data:
