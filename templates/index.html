@@ -278,14 +278,14 @@
     </div><!-- /#manualSection -->
 
     <!-- Upload section -->
-    <div id="uploadSection" class="modal-body" style="display:none;position:relative;overflow:hidden;padding:0">
+    <div id="uploadSection" class="modal-body" style="display:none">
       <div class="upload-modal-body">
 
         <!-- Left: drop zone + pending list -->
         <div class="upload-left">
           <div id="uploadDropZone" class="drop-zone">
             <div class="dz-icon">📄</div>
-            <p>Drag & drop a <strong>.txt</strong> recipe file here</p>
+            <p>Drag &amp; drop a <strong>.txt</strong> recipe file here</p>
             <small>It will be queued for review before saving</small>
             <label>
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:14px;height:14px">
@@ -307,8 +307,8 @@
           <div class="drawer-section-title">How it works</div>
           <div class="steps-list" style="margin-top:12px">
             <div class="step-item"><div class="step-num">1</div><div class="step-text">Upload a <strong>.txt</strong> file — any format works.</div></div>
-            <div class="step-item"><div class="step-num">2</div><div class="step-text">Click <strong>Review</strong>. RecipeVault pre-fills the form from your text automatically.</div></div>
-            <div class="step-item"><div class="step-num">3</div><div class="step-text">Adjust any fields, then click <strong>Save Recipe</strong>.</div></div>
+            <div class="step-item"><div class="step-num">2</div><div class="step-text">Click <strong>Review</strong>. RecipeVault parses the text and opens the full recipe form pre-filled with sections for ingredients and instructions.</div></div>
+            <div class="step-item"><div class="step-num">3</div><div class="step-text">Adjust any fields, add sections, reorder rows — then click <strong>Save Recipe</strong>.</div></div>
           </div>
           <div style="margin-top:20px">
             <div class="drawer-section-title">Ideal file format</div>
@@ -326,47 +326,6 @@ Instructions:
           </div>
         </div>
       </div>
-
-      <!-- Review slide-in panel (inside upload section) -->
-      <div id="uploadReviewPanel" class="upload-review-panel">
-        <div class="review-header">
-          <button class="modal-close" onclick="closeUploadReview()" style="margin-right:6px">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M17 10a.75.75 0 0 1-.75.75H5.612l4.158 3.96a.75.75 0 1 1-1.04 1.08l-5.5-5.25a.75.75 0 0 1 0-1.08l5.5-5.25a.75.75 0 1 1 1.04 1.08L5.612 9.25H16.25A.75.75 0 0 1 17 10Z" clip-rule="evenodd"/></svg>
-          </button>
-          <h3 id="uploadReviewFilename" style="font-size:14px;font-weight:600;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></h3>
-        </div>
-        <div class="review-body">
-          <div class="review-raw">
-            <div class="review-raw-label">File Content</div>
-            <pre id="uploadReviewRaw"></pre>
-          </div>
-          <div class="review-form">
-            <div class="form-group"><label class="form-label">Title <span class="req">*</span></label><input type="text" id="urTitle" class="form-input" placeholder="Recipe title"></div>
-            <div class="form-group"><label class="form-label">Description</label><textarea id="urDesc" class="form-textarea" rows="2" placeholder="Short description…"></textarea></div>
-            <div class="form-row">
-              <div class="form-group">
-                <label class="form-label">Category</label>
-                <input type="text" id="urCategory" class="form-input" placeholder="e.g. Dinner" list="categoryList">
-              </div>
-              <div class="form-group">
-                <label class="form-label">Cuisine</label>
-                <input type="text" id="urCuisine" class="form-input" placeholder="e.g. Italian" list="cuisineList">
-              </div>
-            </div>
-            <div class="form-row">
-              <div class="form-group"><label class="form-label">Servings</label><input type="number" id="urServings" class="form-input" value="4" min="1"></div>
-              <div class="form-group"><label class="form-label">Tags <span style="color:var(--text-3);font-weight:400">(comma-sep.)</span></label><input type="text" id="urTags" class="form-input" placeholder="Quick, Vegan…"></div>
-            </div>
-            <div class="form-group"><label class="form-label">Ingredients <span style="color:var(--text-3);font-weight:400">(one per line)</span></label><textarea id="urIngredients" class="form-textarea" rows="5" placeholder="2 cups flour&#10;1 tsp salt"></textarea></div>
-            <div class="form-group"><label class="form-label">Instructions <span style="color:var(--text-3);font-weight:400">(one per line)</span></label><textarea id="urSteps" class="form-textarea" rows="5" placeholder="Mix ingredients.&#10;Pour and bake."></textarea></div>
-          </div>
-        </div>
-        <div class="review-footer">
-          <button class="btn btn-secondary" onclick="closeUploadReview()">Back</button>
-          <button class="btn btn-primary" onclick="saveFromUploadReview()">Save Recipe</button>
-        </div>
-      </div>
-
     </div><!-- /#uploadSection -->
 
     <div class="modal-footer">

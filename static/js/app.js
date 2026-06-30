@@ -10,6 +10,7 @@ const state = {
   searchQuery: '',
   activeTags: new Set(), activeCategory: '', activeCuisine: '',
   editingId: null,
+  pendingUploadId: null,
 };
 
 // ── Unit Conversion ───────────────────────────────────────────────────────────
@@ -104,18 +105,20 @@ function renderFilterSidebar() {
   const container = document.getElementById('tagFilterList');
   if (!container) return;
   const cats = [...new Set(state.recipes.map(r => r.category).filter(Boolean))].sort();
+  const cuisines = state.allCuisines.filter(c => c.count > 0);
+  const tags = state.allTags.filter(t => t.count > 0);
   const hasActive = state.activeTags.size > 0 || state.activeCategory || state.activeCuisine;
   container.innerHTML = `
     ${cats.length ? `<div class="filter-group-label">Category</div>
       ${cats.map(c => `<button class="filter-chip ${state.activeCategory===c?'active':''}" onclick="toggleCategory('${escAttr(c)}')">
         <span class="chip ${catColor(c)}" style="padding:1px 6px;font-size:11px">${escHtml(c)}</span>
       </button>`).join('')}` : ''}
-    ${state.allCuisines.length ? `<div class="filter-group-label" style="margin-top:14px">Cuisine</div>
-      ${state.allCuisines.map(c => `<button class="filter-chip ${state.activeCuisine===c.name?'active':''}" onclick="toggleCuisine('${escAttr(c.name)}')">
+    ${cuisines.length ? `<div class="filter-group-label" style="margin-top:14px">Cuisine</div>
+      ${cuisines.map(c => `<button class="filter-chip ${state.activeCuisine===c.name?'active':''}" onclick="toggleCuisine('${escAttr(c.name)}')">
         <span>${escHtml(c.name)}</span><span class="filter-chip-count">${c.count}</span>
       </button>`).join('')}` : ''}
-    ${state.allTags.length ? `<div class="filter-group-label" style="margin-top:14px">Tags</div>
-      ${state.allTags.map(t => `<button class="filter-chip ${state.activeTags.has(t.name)?'active':''}" onclick="toggleTag('${escAttr(t.name)}')">
+    ${tags.length ? `<div class="filter-group-label" style="margin-top:14px">Tags</div>
+      ${tags.map(t => `<button class="filter-chip ${state.activeTags.has(t.name)?'active':''}" onclick="toggleTag('${escAttr(t.name)}')">
         <span>${escHtml(t.name)}</span><span class="filter-chip-count">${t.count}</span>
       </button>`).join('')}` : ''}
     ${hasActive ? `<button class="filter-clear" onclick="clearFilters()">✕ Clear filters</button>` : ''}
@@ -275,6 +278,7 @@ let formMode = 'manual';
 
 function openCreateModal() {
   state.editingId = null;
+  state.pendingUploadId = null;
   document.getElementById('modalTitle').textContent = 'New Recipe';
   resetForm();
   setFormMode('manual');
@@ -294,6 +298,7 @@ async function openEditModal(id) {
   try {
     const recipe = await api(`/api/recipes/${id}`);
     state.editingId = id;
+    state.pendingUploadId = null;
     document.getElementById('modalTitle').textContent = 'Edit Recipe';
     resetForm();
     fillForm(recipe);
@@ -315,7 +320,6 @@ function resetForm() {
   document.getElementById('stepsBuilder').innerHTML='';
   document.getElementById('uploadDropZone').classList.remove('drag-over');
   document.getElementById('uploadPendingList').innerHTML='';
-  document.getElementById('uploadReviewPanel').classList.remove('open');
   clearErrors();
   currentFormTags=[];
 }
@@ -485,22 +489,44 @@ function updateStepNumbers() {
   });
 }
 
-// ── Reorder rows up/down ──────────────────────────────────────────────────────
+// ── Reorder rows up/down (cross-section aware) ────────────────────────────────
 function moveRow(btn, direction) {
   const row = btn.closest('.ing-row, .step-row');
   if (!row) return;
   const isIng = row.classList.contains('ing-row');
   const section = row.closest('.builder-section');
-
-  // Get all rows within this section
+  const builderEl = section.parentElement;
   const rowSelector = isIng ? '.ing-row' : '.step-row';
+
   const rows = [...section.querySelectorAll(rowSelector)];
   const idx = rows.indexOf(row);
+  const sections = [...builderEl.querySelectorAll('.builder-section')];
+  const secIdx = sections.indexOf(section);
 
-  if (direction === 'up' && idx > 0) {
-    rows[idx-1].before(row);
-  } else if (direction === 'down' && idx < rows.length-1) {
-    rows[idx+1].after(row);
+  if (direction === 'up') {
+    if (idx > 0) {
+      // Move up within same section
+      rows[idx - 1].before(row);
+    } else if (secIdx > 0) {
+      // At top of section — move to end of previous section
+      const prevSection = sections[secIdx - 1];
+      const prevAddBtn = prevSection.querySelector('.btn-add-row-sm');
+      prevSection.insertBefore(row, prevAddBtn);
+    }
+  } else if (direction === 'down') {
+    if (idx < rows.length - 1) {
+      // Move down within same section
+      rows[idx + 1].after(row);
+    } else if (secIdx < sections.length - 1) {
+      // At bottom of section — move to top of next section
+      const nextSection = sections[secIdx + 1];
+      const nextRows = [...nextSection.querySelectorAll(rowSelector)];
+      if (nextRows.length > 0) {
+        nextRows[0].before(row);
+      } else {
+        nextSection.insertBefore(row, nextSection.querySelector('.btn-add-row-sm'));
+      }
+    }
   }
   if (!isIng) updateStepNumbers();
 }
@@ -571,6 +597,11 @@ async function saveRecipe() {
     } else {
       await api('/api/recipes', { method:'POST', body:JSON.stringify(body) });
       toast('Recipe created!', 'success');
+    }
+    // Clean up pending upload file if this recipe came from an upload
+    if (state.pendingUploadId) {
+      await api(`/api/pending/${state.pendingUploadId}`, { method:'DELETE' }).catch(() => {});
+      state.pendingUploadId = null;
     }
     closeModal();
     await loadAll();
@@ -656,6 +687,7 @@ async function executeDelete() {
 
 // ── Upload tab ────────────────────────────────────────────────────────────────
 async function initUploadTab() { await loadUploadPendingList(); }
+
 async function loadUploadPendingList() {
   const list = await api('/api/pending').catch(()=>[]);
   const container = document.getElementById('uploadPendingList');
@@ -671,6 +703,7 @@ async function loadUploadPendingList() {
       </div>
     </div>`).join('');
 }
+
 async function handleModalFileUpload(input) {
   const file=input.files[0]; if(!file) return;
   if(!file.name.endsWith('.txt')){toast('Only .txt files are supported','error');return;}
@@ -682,47 +715,78 @@ async function handleModalFileUpload(input) {
     toast(`"${data.filename}" uploaded`,'success'); loadUploadPendingList();
   } catch(e) { toast('Upload failed','error'); }
 }
-let uploadReviewingId=null;
+
+// Parse a raw text file into a recipe object for fillForm()
+function parseUploadText(text) {
+  const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+  const recipe = {
+    title: '', description: '', category: '', cuisine: '',
+    servings: 4, prep_time: null, cook_time: null,
+    image_url: '', tags: [], ingredients: [], steps: [], notes: '',
+  };
+  if (!lines.length) return recipe;
+
+  recipe.title = lines[0];
+
+  const ingIdx   = lines.findIndex(l => /^ingredients?:/i.test(l));
+  const stepIdx  = lines.findIndex(l => /^(instructions?|directions?|steps?|method):/i.test(l));
+  const notesIdx = lines.findIndex(l => /^notes?:/i.test(l));
+
+  // description: lines between title and first recognised section
+  const firstSection = [ingIdx, stepIdx, notesIdx]
+    .filter(i => i > 0)
+    .sort((a, b) => a - b)[0] ?? lines.length;
+  if (firstSection > 1) recipe.description = lines.slice(1, firstSection).join(' ');
+
+  // ingredients (flat, placed in a single unnamed section)
+  if (ingIdx !== -1) {
+    const end = [stepIdx, notesIdx].filter(i => i > ingIdx).sort((a,b)=>a-b)[0] ?? lines.length;
+    recipe.ingredients = lines.slice(ingIdx + 1, end).map(line => {
+      line = line.replace(/^[-•*]\s*/, '').trim();
+      const m = line.match(/^([\d¼½¾⅓⅔⅛/.]+)\s+(\w+)\s+(.+)$/);
+      return m
+        ? { quantity: parseFloat(m[1]) || null, unit: m[2], name: m[3], section: '' }
+        : { quantity: null, unit: '', name: line, section: '' };
+    }).filter(i => i.name);
+  }
+
+  // steps (flat, placed in a single unnamed section)
+  if (stepIdx !== -1) {
+    const end = notesIdx > stepIdx ? notesIdx : lines.length;
+    recipe.steps = lines.slice(stepIdx + 1, end)
+      .map(l => ({ instruction: l.replace(/^\d+[.)]\s*/, '').trim(), section: '' }))
+      .filter(s => s.instruction);
+  }
+
+  // notes
+  if (notesIdx !== -1) {
+    recipe.notes = lines.slice(notesIdx + 1).join('\n');
+  }
+
+  return recipe;
+}
+
+// Open a pending file for review: parse it and load into the manual form
 async function openUploadReview(id) {
   try {
-    const data=await api(`/api/pending/${id}`);
-    uploadReviewingId=id;
-    document.getElementById('uploadReviewFilename').textContent=data.filename;
-    document.getElementById('uploadReviewRaw').textContent=data.raw_text;
-    prefillReviewForm(data.raw_text);
-    document.getElementById('uploadReviewPanel').classList.add('open');
-  } catch(e) { toast('Failed to load file','error'); }
+    const data = await api(`/api/pending/${id}`);
+    state.pendingUploadId = id;
+    resetForm();
+    const parsed = parseUploadText(data.raw_text);
+    fillForm(parsed);
+    setFormMode('manual');
+    document.getElementById('modalTitle').textContent = `Review: ${data.filename}`;
+    toast('File loaded — review and adjust, then save', 'info');
+  } catch(e) { toast('Failed to load file', 'error'); }
 }
-function prefillReviewForm(text) {
-  const lines=text.split('\n').map(l=>l.trim()).filter(Boolean);
-  if(lines.length>0) document.getElementById('urTitle').value=lines[0];
-  const ingIdx=lines.findIndex(l=>/^ingredients?:/i.test(l));
-  const stepIdx=lines.findIndex(l=>/^(instructions?|directions?|steps?|method):/i.test(l));
-  if(ingIdx!==-1){const end=stepIdx>ingIdx?stepIdx:lines.length; document.getElementById('urIngredients').value=lines.slice(ingIdx+1,end).join('\n');}
-  if(stepIdx!==-1) document.getElementById('urSteps').value=lines.slice(stepIdx+1).join('\n');
-  if(ingIdx>1) document.getElementById('urDesc').value=lines.slice(1,ingIdx).join(' ');
-}
-function closeUploadReview() { document.getElementById('uploadReviewPanel').classList.remove('open'); uploadReviewingId=null; }
-async function saveFromUploadReview() {
-  const title=document.getElementById('urTitle').value.trim();
-  if(!title){toast('Title is required','error');return;}
-  const ingLines=document.getElementById('urIngredients').value.split('\n').filter(l=>l.trim());
-  const ingredients=ingLines.map(line=>{line=line.replace(/^[-•*]\s*/,'').trim();const m=line.match(/^([\d¼½¾⅓⅔⅛\/.]+)\s+(\w+)\s+(.+)$/);return m?{quantity:parseFloat(m[1])||null,unit:m[2],name:m[3],section:''}:{quantity:null,unit:'',name:line,section:''};});
-  const steps=document.getElementById('urSteps').value.split('\n').filter(l=>l.trim()).map(l=>({instruction:l.replace(/^\d+[.)]\s*/,'').trim(),section:''}));
-  const body={
-    title, description:document.getElementById('urDesc').value.trim(),
-    category:document.getElementById('urCategory').value.trim(), cuisine:document.getElementById('urCuisine').value.trim(),
-    servings:parseFloat(document.getElementById('urServings').value)||4,
-    tags:document.getElementById('urTags').value.split(',').map(t=>t.trim()).filter(Boolean),
-    ingredients, steps,
-  };
+
+async function discardPending(id) {
   try {
-    await api('/api/recipes',{method:'POST',body:JSON.stringify(body)});
-    if(uploadReviewingId) await api(`/api/pending/${uploadReviewingId}`,{method:'DELETE'});
-    toast('Recipe saved!','success'); closeUploadReview(); closeModal(); await loadAll();
-  } catch(e) { toast(e.message||'Failed to save','error'); }
+    await api(`/api/pending/${id}`, {method:'DELETE'});
+    toast('File discarded.','info');
+    loadUploadPendingList();
+  } catch(e) { toast('Failed to discard','error'); }
 }
-async function discardPending(id) { try { await api(`/api/pending/${id}`,{method:'DELETE'}); toast('File discarded.','info'); loadUploadPendingList(); } catch(e){toast('Failed to discard','error');} }
 
 // ── Toasts ────────────────────────────────────────────────────────────────────
 function toast(msg, type='info') {
@@ -764,9 +828,6 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('rvDeleteBtn').addEventListener('click',()=>{if(state.currentRecipe) confirmDelete(state.currentRecipe.id,state.currentRecipe.title);});
   document.getElementById('rvCloseBtn').addEventListener('click',closeRecipeView);
 
-  // ── NO click-outside-to-close on form modal ──
-  // (previously: formOverlay click -> closeModal. Now removed intentionally.)
-  // Confirm delete overlay: keep click-outside because it's low-risk
   document.getElementById('confirmOverlay').addEventListener('click', e=>{if(e.target===e.currentTarget) closeConfirm();});
 
   // Upload drag-and-drop
