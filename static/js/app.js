@@ -385,6 +385,7 @@ function addIngSection(sectionName='') {
     </button>
   `;
   builder.appendChild(block);
+  initSectionDrop(block, true);
   // Add one empty ingredient row if no specific ones passed
   if (!sectionName) addIngredientRow({}, block.querySelector('.btn-add-row-sm'));
 }
@@ -407,10 +408,7 @@ function addIngredientRow(ing={}, triggerBtn=null) {
   row.className = 'ing-row';
   const unitOpts = UNITS.map(u=>`<option value="${u}" ${u===(ing.unit||'')?'selected':''}>${u}</option>`).join('');
   row.innerHTML = `
-    <div class="row-reorder">
-      <button class="reorder-btn" onclick="moveRow(this,'up')" title="Move up">▲</button>
-      <button class="reorder-btn" onclick="moveRow(this,'down')" title="Move down">▼</button>
-    </div>
+    <div class="drag-handle" title="Drag to reorder">${iconGrip()}</div>
     <input type="number" class="form-input ing-qty-inp" placeholder="Qty" value="${ing.quantity||''}" min="0" step="any">
     <select class="form-select ing-unit-inp">${unitOpts}</select>
     <input type="text" class="form-input ing-name-inp" placeholder="Ingredient name" value="${escHtml(ing.name||'')}">
@@ -419,6 +417,7 @@ function addIngredientRow(ing={}, triggerBtn=null) {
   // Insert before the add-button
   const addBtn = section.querySelector('.btn-add-row-sm');
   section.insertBefore(row, addBtn);
+  initRowDrag(row);
 }
 
 // ── Step Sections ─────────────────────────────────────────────────────────────
@@ -438,6 +437,7 @@ function addStepSection(sectionName='') {
     </button>
   `;
   builder.appendChild(block);
+  initSectionDrop(block, false);
   if (!sectionName) addStepRow('', block.querySelector('.btn-add-row-sm'));
 }
 
@@ -455,16 +455,14 @@ function addStepRow(text='', triggerBtn=null) {
   const row = document.createElement('div');
   row.className = 'step-row';
   row.innerHTML = `
-    <div class="row-reorder">
-      <button class="reorder-btn" onclick="moveRow(this,'up')" title="Move up">▲</button>
-      <button class="reorder-btn" onclick="moveRow(this,'down')" title="Move down">▼</button>
-    </div>
+    <div class="drag-handle" title="Drag to reorder">${iconGrip()}</div>
     <div class="step-row-num">?</div>
     <textarea placeholder="Describe this step…" rows="2">${escHtml(text)}</textarea>
     <button class="btn-remove" onclick="removeStep(this)" title="Remove">${iconX()}</button>
   `;
   const addBtn = section.querySelector('.btn-add-row-sm');
   section.insertBefore(row, addBtn);
+  initRowDrag(row);
   updateStepNumbers();
 }
 
@@ -489,46 +487,94 @@ function updateStepNumbers() {
   });
 }
 
-// ── Reorder rows up/down (cross-section aware) ────────────────────────────────
-function moveRow(btn, direction) {
-  const row = btn.closest('.ing-row, .step-row');
-  if (!row) return;
-  const isIng = row.classList.contains('ing-row');
-  const section = row.closest('.builder-section');
-  const builderEl = section.parentElement;
-  const rowSelector = isIng ? '.ing-row' : '.step-row';
+// ── Drag & Drop for ingredient / step rows ────────────────────────────────────
+let dragSrcRow = null;
 
-  const rows = [...section.querySelectorAll(rowSelector)];
-  const idx = rows.indexOf(row);
-  const sections = [...builderEl.querySelectorAll('.builder-section')];
-  const secIdx = sections.indexOf(section);
+function initRowDrag(row) {
+  row.setAttribute('draggable', 'true');
 
-  if (direction === 'up') {
-    if (idx > 0) {
-      // Move up within same section
-      rows[idx - 1].before(row);
-    } else if (secIdx > 0) {
-      // At top of section — move to end of previous section
-      const prevSection = sections[secIdx - 1];
-      const prevAddBtn = prevSection.querySelector('.btn-add-row-sm');
-      prevSection.insertBefore(row, prevAddBtn);
+  row.addEventListener('dragstart', e => {
+    // Don't start drag when the user clicks an input, select, textarea, or button
+    if (['INPUT','SELECT','TEXTAREA','BUTTON'].includes(e.target.tagName)) {
+      e.preventDefault();
+      return;
     }
-  } else if (direction === 'down') {
-    if (idx < rows.length - 1) {
-      // Move down within same section
-      rows[idx + 1].after(row);
-    } else if (secIdx < sections.length - 1) {
-      // At bottom of section — move to top of next section
-      const nextSection = sections[secIdx + 1];
-      const nextRows = [...nextSection.querySelectorAll(rowSelector)];
-      if (nextRows.length > 0) {
-        nextRows[0].before(row);
-      } else {
-        nextSection.insertBefore(row, nextSection.querySelector('.btn-add-row-sm'));
-      }
+    dragSrcRow = row;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', '');
+    requestAnimationFrame(() => row.classList.add('row-dragging'));
+  });
+
+  row.addEventListener('dragend', () => {
+    row.classList.remove('row-dragging');
+    clearDropIndicators();
+    dragSrcRow = null;
+  });
+
+  row.addEventListener('dragover', e => {
+    if (!dragSrcRow || dragSrcRow === row) return;
+    if (!sameRowType(dragSrcRow, row)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    clearDropIndicators();
+    const { top, height } = row.getBoundingClientRect();
+    row.classList.add(e.clientY < top + height / 2 ? 'drop-before' : 'drop-after');
+  });
+
+  row.addEventListener('drop', e => {
+    if (!dragSrcRow || dragSrcRow === row) return;
+    if (!sameRowType(dragSrcRow, row)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const { top, height } = row.getBoundingClientRect();
+    if (e.clientY < top + height / 2) row.before(dragSrcRow);
+    else row.after(dragSrcRow);
+    clearDropIndicators();
+    if (dragSrcRow.classList.contains('step-row')) updateStepNumbers();
+  });
+}
+
+// Allow dropping onto a section's row container (handles empty sections and
+// dragging past the last row in a section into the section below)
+function initSectionDrop(section, isIng) {
+  const container = section.querySelector(isIng ? '.ing-rows' : '.step-rows');
+
+  container.addEventListener('dragover', e => {
+    if (!dragSrcRow) return;
+    if (dragSrcRow.classList.contains('ing-row') !== isIng) return;
+    // Let individual row handlers take over when hovering a row directly
+    if (e.target.closest('.ing-row, .step-row')) return;
+    e.preventDefault();
+    clearDropIndicators();
+    container.classList.add('drop-in-section');
+  });
+
+  container.addEventListener('dragleave', e => {
+    if (!container.contains(e.relatedTarget)) {
+      container.classList.remove('drop-in-section');
     }
-  }
-  if (!isIng) updateStepNumbers();
+  });
+
+  container.addEventListener('drop', e => {
+    if (!dragSrcRow) return;
+    if (dragSrcRow.classList.contains('ing-row') !== isIng) return;
+    if (e.target.closest('.ing-row, .step-row')) return;
+    e.preventDefault();
+    container.classList.remove('drop-in-section');
+    // Append dragged row at the end of this section
+    section.insertBefore(dragSrcRow, section.querySelector('.btn-add-row-sm'));
+    if (!isIng) updateStepNumbers();
+  });
+}
+
+function sameRowType(a, b) {
+  return a.classList.contains('ing-row') === b.classList.contains('ing-row');
+}
+
+function clearDropIndicators() {
+  document.querySelectorAll('.drop-before, .drop-after, .drop-in-section').forEach(el => {
+    el.classList.remove('drop-before', 'drop-after', 'drop-in-section');
+  });
 }
 
 // ── Collect form data ─────────────────────────────────────────────────────────
@@ -808,6 +854,7 @@ const iconTrash = () => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20
 const iconX = () => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"/></svg>`;
 const iconClock = () => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" style="width:13px;height:13px"><path fill-rule="evenodd" d="M1 8a7 7 0 1 1 14 0A7 7 0 0 1 1 8Zm7-4a.75.75 0 0 1 .75.75v3.5h2a.75.75 0 0 1 0 1.5h-2.75A.75.75 0 0 1 7.25 9V4.75A.75.75 0 0 1 8 4Z" clip-rule="evenodd"/></svg>`;
 const iconPlus = () => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M10.75 4.75a.75.75 0 0 0-1.5 0v4.5h-4.5a.75.75 0 0 0 0 1.5h4.5v4.5a.75.75 0 0 0 1.5 0v-4.5h4.5a.75.75 0 0 0 0-1.5h-4.5v-4.5Z"/></svg>`;
+const iconGrip = () => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:14px;height:14px"><path d="M7 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM7 8a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM7 14a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z"/></svg>`;
 
 // ── Utilities ─────────────────────────────────────────────────────────────────
 function escHtml(str) { return String(str??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;'); }

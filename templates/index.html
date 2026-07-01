@@ -6,6 +6,30 @@
   <title>RecipeVault</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍴</text></svg>">
   <link rel="stylesheet" href="/static/css/style.css">
+  <style>
+    /* Drag handle */
+    .drag-handle {
+      display: flex; align-items: center; justify-content: center;
+      padding: 0 6px; color: var(--text-3);
+      cursor: grab; flex-shrink: 0;
+    }
+    .drag-handle:active { cursor: grabbing; }
+
+    /* Row being dragged */
+    .row-dragging { opacity: 0.35; }
+
+    /* Drop position indicators on rows */
+    .drop-before { box-shadow: 0 -3px 0 0 var(--accent, #6366f1); }
+    .drop-after  { box-shadow: 0  3px 0 0 var(--accent, #6366f1); }
+
+    /* Drop indicator for empty / end-of-section containers */
+    .drop-in-section {
+      outline: 2px dashed var(--accent, #6366f1);
+      outline-offset: -2px;
+      border-radius: 6px;
+      min-height: 36px;
+    }
+  </style>
 </head>
 <body>
 <div id="app">
